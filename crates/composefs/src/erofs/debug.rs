@@ -687,19 +687,26 @@ mod tests {
 
     #[test]
     fn test_directory_trailing() {
-        for (name_and_tail, expected) in [
-            (b"name".as_slice(), b"".as_slice()),
-            (b"name\0", b""),
-            (b"name\0\0junk\0", b"\0junk\0"),
+        let name_offset = size_of::<format::DirectoryEntryHeader>();
+        for (name_and_tail, len, expected) in [
+            (b"name".as_slice(), name_offset + 4, b"".as_slice()),
+            (b"name\0", name_offset + 5, b""),
+            (b"name\0\0junk\0", name_offset + 11, b"\0junk\0"),
+            (b"a\0!x", name_offset + 3, b"!"),
+            (b"a\0!", name_offset - 1, b""),
         ] {
             let header = format::DirectoryEntryHeader {
-                name_offset: (size_of::<format::DirectoryEntryHeader>() as u16).into(),
+                name_offset: (name_offset as u16).into(),
                 ..Default::default()
             };
             let mut data = header.as_bytes().to_vec();
             data.extend_from_slice(name_and_tail);
             let block = DirectoryBlock::ref_from_bytes(&data).unwrap();
-            assert_eq!(directory_trailing(block, data.len()).unwrap(), expected);
+            assert_eq!(
+                directory_trailing(block, len).unwrap(),
+                expected,
+                "{name_and_tail:?} at {len} bytes"
+            );
         }
 
         let data = [0; size_of::<format::DirectoryEntryHeader>()];
